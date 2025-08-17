@@ -30,7 +30,6 @@ class SendJob : public Job
     Plater *m_plater;
 
 public:
-    // int m_print_count = 1; // 新增：打印次数
     void prepare();
     SendJob(std::string dev_id = "");
 
