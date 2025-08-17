@@ -115,6 +115,7 @@ private:
     std::unique_ptr<Worker>             m_worker;
 	wxScrolledWindow*                   m_sw_print_failed_info{nullptr};
     std::shared_ptr<int>                m_token = std::make_shared<int>(0);
+    wxSpinCtrl*                         m_spin_print_count{nullptr}; // 新增：打印次数输入框
    
 public:
 	SendToPrinterDialog(Plater* plater = nullptr);
@@ -155,6 +156,7 @@ public:
     void on_change_color_mode() { wxGetApp().UpdateDlgDarkUI(this); }
     wxString format_text(wxString& m_msg);
 	std::vector<std::string> sort_string(std::vector<std::string> strArray);
+    int get_print_count() const; // 新增：获取打印次数
 };
 
 wxDECLARE_EVENT(EVT_CLEAR_IPADDRESS, wxCommandEvent);

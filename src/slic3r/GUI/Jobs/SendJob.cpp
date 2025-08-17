@@ -192,70 +192,70 @@ void SendJob::process(Ctl &ctl)
 
     auto update_fn = [this, &ctl,
         &msg, &curr_percent, &error_text, StagePercentPoint](int stage, int code, std::string info) {
-                        if (stage == SendingPrintJobStage::PrintingStageCreate) {
-                            if (this->connection_type == "lan") {
+                    if (stage == SendingPrintJobStage::PrintingStageCreate) {
+                        if (this->connection_type == "lan") {
+                            msg = _u8L("Sending G-code file over LAN");
+                        } else {
+                            msg = _u8L("Sending G-code file to SD card");
+                        }
+                    }
+                    else if (stage == SendingPrintJobStage::PrintingStageUpload) {
+                        if (code >= 0 && code <= 100 && !info.empty()) {
+						    if (this->connection_type == "lan") {
                                 msg = _u8L("Sending G-code file over LAN");
-                            } else {
+						    }
+						    else {
                                 msg = _u8L("Sending G-code file to SD card");
+						    }
+                            if (!info.empty()) {
+                                msg += format("(%s)", info);
                             }
                         }
-                        else if (stage == SendingPrintJobStage::PrintingStageUpload) {
-                            if (code >= 0 && code <= 100 && !info.empty()) {
-							    if (this->connection_type == "lan") {
-                                    msg = _u8L("Sending G-code file over LAN");
-							    }
-							    else {
-                                    msg = _u8L("Sending G-code file to SD card");
-							    }
-                                if (!info.empty()) {
-                                    msg += format("(%s)", info);
-                                }
-                            }
-                        }
-						else if (stage == SendingPrintJobStage::PrintingStageFinished) {
-                            msg = format(_u8L("Successfully sent. Close current page in %s s"), info);
+					}
+					else if (stage == SendingPrintJobStage::PrintingStageFinished) {
+                        msg = format(_u8L("Successfully sent. Close current page in %s s"), info);
+					}
+					else {
+						if (this->connection_type == "lan") {
+                            msg = _u8L("Sending G-code file over LAN");
 						}
 						else {
-							if (this->connection_type == "lan") {
-                                msg = _u8L("Sending G-code file over LAN");
-							}
-							else {
-                                msg = _u8L("Sending G-code file over LAN");
-							}
+                            msg = _u8L("Sending G-code file over LAN");
 						}
+					}
 
-                        // update current percnet
-                        if (stage >= 0 && stage <= (int) PrintingStageFinished) {
-                            curr_percent = StagePercentPoint[stage];
-                            if ((stage == BBL::SendingPrintJobStage::PrintingStageUpload) &&
-                                (code > 0 && code <= 100)) {
-                                curr_percent = (StagePercentPoint[stage + 1] - StagePercentPoint[stage]) * code / 100 + StagePercentPoint[stage];
-                            }
+                    // update current percnet
+                    if (stage >= 0 && stage <= (int) PrintingStageFinished) {
+                        curr_percent = StagePercentPoint[stage];
+                        if ((stage == BBL::SendingPrintJobStage::PrintingStageUpload) &&
+                            (code > 0 && code <= 100)) {
+                            curr_percent = (StagePercentPoint[stage + 1] - StagePercentPoint[stage]) * code / 100 + StagePercentPoint[stage];
                         }
+                    }
 
-                        //get errors 
-                        if (code > 100 || code < 0 || stage == BBL::SendingPrintJobStage::PrintingStageERROR) {
-                            if (code == BAMBU_NETWORK_ERR_PRINT_WR_FILE_OVER_SIZE || code == BAMBU_NETWORK_ERR_PRINT_SP_FILE_OVER_SIZE) {
-                                m_plater->update_print_error_info(code, desc_file_too_large, info);
-                            }
-                            else if (code == BAMBU_NETWORK_ERR_PRINT_WR_FILE_NOT_EXIST || code == BAMBU_NETWORK_ERR_PRINT_SP_FILE_NOT_EXIST) {
-                                m_plater->update_print_error_info(code, desc_fail_not_exist, info);
-                            }
-                            else if (code == BAMBU_NETWORK_ERR_PRINT_LP_UPLOAD_FTP_FAILED || code == BAMBU_NETWORK_ERR_PRINT_SG_UPLOAD_FTP_FAILED) {
-                                m_plater->update_print_error_info(code, desc_upload_ftp_failed, info);
-                            }
-                            else {
-                                m_plater->update_print_error_info(code, desc_network_error, info);
-                            }
+                    //get errors 
+                    if (code > 100 || code < 0 || stage == BBL::SendingPrintJobStage::PrintingStageERROR) {
+                        if (code == BAMBU_NETWORK_ERR_PRINT_WR_FILE_OVER_SIZE || code == BAMBU_NETWORK_ERR_PRINT_SP_FILE_OVER_SIZE) {
+                            m_plater->update_print_error_info(code, desc_file_too_large, info);
+                        }
+                        else if (code == BAMBU_NETWORK_ERR_PRINT_WR_FILE_NOT_EXIST || code == BAMBU_NETWORK_ERR_PRINT_SP_FILE_NOT_EXIST) {
+                            m_plater->update_print_error_info(code, desc_fail_not_exist, info);
+                        }
+                        else if (code == BAMBU_NETWORK_ERR_PRINT_LP_UPLOAD_FTP_FAILED || code == BAMBU_NETWORK_ERR_PRINT_SG_UPLOAD_FTP_FAILED) {
+                            m_plater->update_print_error_info(code, desc_upload_ftp_failed, info);
                         }
                         else {
-                            ctl.update_status(curr_percent, msg);
+                            m_plater->update_print_error_info(code, desc_network_error, info);
                         }
-                    };
+                    }
+                    else {
+                        ctl.update_status(curr_percent, msg);
+                    }
+                };
 
     auto cancel_fn = [&ctl]() {
-            return ctl.was_canceled();
-        };
+                return ctl.was_canceled();
+            };
 
 
     if (params.connection_type != "lan") {

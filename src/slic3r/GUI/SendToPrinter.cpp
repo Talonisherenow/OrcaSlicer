@@ -21,6 +21,7 @@
 #include <miniz.h>
 #include <algorithm>
 #include "BitmapCache.hpp"
+#include <wx/spinctrl.h>
 
 namespace Slic3r {
 namespace GUI {
@@ -508,6 +509,16 @@ SendToPrinterDialog::SendToPrinterDialog(Plater *plater)
         e.Skip();
         });
 
+    // 在合适位置添加打印次数输入框
+    wxBoxSizer* sizer_print_count = new wxBoxSizer(wxHORIZONTAL);
+    auto st_print_count = new wxStaticText(this, wxID_ANY, _L("Print count:"), wxDefaultPosition, wxDefaultSize, 0);
+    m_spin_print_count = new wxSpinCtrl(this, wxID_ANY);
+    m_spin_print_count->SetRange(1, 100);
+    m_spin_print_count->SetValue(1);
+    sizer_print_count->Add(st_print_count, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(8));
+    sizer_print_count->Add(m_spin_print_count, 0, wxALIGN_CENTER_VERTICAL);
+    m_sizer_main->Add(sizer_print_count, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP, FromDIP(8));
+
     m_sizer_main->Add(m_line_top, 0, wxEXPAND, 0);
     m_sizer_main->Add(0, 0, 0, wxTOP, FromDIP(10));
     m_sizer_main->Add(m_scrollable_region, 0, wxALIGN_CENTER_HORIZONTAL, 0);
@@ -763,39 +774,39 @@ void SendToPrinterDialog::on_ok(wxCommandEvent &event)
 
 
 
-    auto m_send_job                 = std::make_unique<SendJob>(m_printer_last_select);
-    m_send_job->m_dev_ip            = obj_->dev_ip;
-    m_send_job->m_access_code       = obj_->get_access_code();
-
-
+    // 新增：循环打印逻辑
+    int print_count = get_print_count();
+    for (int i = 0; i < print_count; ++i) {
+        auto m_send_job = std::make_unique<SendJob>(m_printer_last_select);
+        m_send_job->m_dev_ip = obj_->dev_ip;
+        m_send_job->m_access_code = obj_->get_access_code();
 #if !BBL_RELEASE_TO_PUBLIC
-    m_send_job->m_local_use_ssl_for_ftp = wxGetApp().app_config->get("enable_ssl_for_ftp") == "true" ? true : false;
-    m_send_job->m_local_use_ssl_for_mqtt = wxGetApp().app_config->get("enable_ssl_for_mqtt") == "true" ? true : false;
+        m_send_job->m_local_use_ssl_for_ftp = wxGetApp().app_config->get("enable_ssl_for_ftp") == "true" ? true : false;
+        m_send_job->m_local_use_ssl_for_mqtt = wxGetApp().app_config->get("enable_ssl_for_mqtt") == "true" ? true : false;
 #else
-    m_send_job->m_local_use_ssl_for_ftp = obj_->local_use_ssl_for_ftp;
-    m_send_job->m_local_use_ssl_for_mqtt = obj_->local_use_ssl_for_mqtt;
+        m_send_job->m_local_use_ssl_for_ftp = obj_->local_use_ssl_for_ftp;
+        m_send_job->m_local_use_ssl_for_mqtt = obj_->local_use_ssl_for_mqtt;
 #endif
-
-    m_send_job->connection_type     = obj_->connection_type();
-    m_send_job->cloud_print_only    = true;
-    m_send_job->has_sdcard          = obj_->get_sdcard_state() == MachineObject::SdcardState::HAS_SDCARD_NORMAL;
-    m_send_job->set_project_name(m_current_project_name.utf8_string());
-
-    enable_prepare_mode = false;
-
-    m_send_job->on_check_ip_address_fail([this](int result) {
-        wxCommandEvent* evt = new wxCommandEvent(EVT_CLEAR_IPADDRESS);
-        wxQueueEvent(this, evt);
-        wxGetApp().show_ip_address_enter_dialog();
-    });
-
-    if (obj_->is_lan_mode_printer()) {
-        m_send_job->set_check_mode();
-        m_send_job->check_and_continue();
+        m_send_job->connection_type = obj_->connection_type();
+        m_send_job->cloud_print_only = true;
+        m_send_job->has_sdcard = obj_->get_sdcard_state() == MachineObject::SdcardState::HAS_SDCARD_NORMAL;
+        m_send_job->set_project_name(m_current_project_name.utf8_string());
+        enable_prepare_mode = false;
+        m_send_job->on_check_ip_address_fail([this](int result) {
+            wxCommandEvent* evt = new wxCommandEvent(EVT_CLEAR_IPADDRESS);
+            wxQueueEvent(this, evt);
+            wxGetApp().show_ip_address_enter_dialog();
+        });
+        if (obj_->is_lan_mode_printer()) {
+            m_send_job->set_check_mode();
+            m_send_job->check_and_continue();
+        }
+        if (i == 0) {
+            replace_job(*m_worker, std::move(m_send_job));
+        } else {
+            m_worker->push(std::move(m_send_job));
+        }
     }
-
-    replace_job(*m_worker, std::move(m_send_job));
-
     BOOST_LOG_TRIVIAL(info) << "send_job: send print job";
 }
 
@@ -1389,6 +1400,10 @@ bool SendToPrinterDialog::Show(bool show)
 SendToPrinterDialog::~SendToPrinterDialog()
 {
     delete m_refresh_timer;
+}
+
+int SendToPrinterDialog::get_print_count() const {
+    return m_spin_print_count ? m_spin_print_count->GetValue() : 1;
 }
 
 }
